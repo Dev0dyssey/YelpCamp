@@ -14,22 +14,26 @@ router.get("/register", function(req, res){
 });
 
 //Handle sign up logic
-router.post("/register", function(req, res){
-    var newUser = new User({username: req.body.username});
-    User.register(newUser, req.body.password, function(err, user){
-        if(err){
-            console.log(err);
-            req.flash("error", err.message);
-            return res.redirect("register");
-        }
-        passport.authenticate("local")(req, res, function(){
-            req.flash("success", "Welcome to YelpCamp " + user.username);
-            res.redirect("/campgrounds");
-        });
+router.post("/register", async (req, res, next) => {
+    const { username, password } = req.body || {};
+    if (typeof username !== "string" || typeof password !== "string" || !username.trim() || !password) {
+        return res.status(400).send("Username and password required");
+    }
+    let user;
+    try {
+        user = await User.register(new User({ username: username.trim() }), password);
+    } catch (err) {
+        if (err.name !== "UserExistsError" && err.code !== 11000) return next(err);
+        req.flash("error", "Username is unavailable");
+        return res.redirect("/register");
+    }
+    req.login(user, err => {
+        if (err) return next(err);
+        req.flash("success", "Welcome " + user.username);
+        res.redirect("/campgrounds");
     });
 });
 
-//Show login form
 router.get("/login", function(req, res){
     res.render("login");
 });
@@ -43,10 +47,12 @@ router.post("/login", passport.authenticate("local",
 });
 
 //Logout route
-router.get("/logout", function(req, res){
-    req.logout();
-    req.flash("success", "Logged you out!");
-    res.redirect("/campgrounds");
+router.post("/logout", function(req, res, next){
+    req.logout(function(err) {
+        if (err) return next(err);
+        req.flash("success", "Logged you out!");
+        res.redirect("/campgrounds");
+    });
 })
 
 module.exports = router;

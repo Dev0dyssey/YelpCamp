@@ -16,8 +16,12 @@ var commentRoutes       = require("./routes/comments"),
     campgroundRoutes    = require("./routes/campgrounds"),
     indexRoutes         = require("./routes/index")
 
-var url = process.env.DATABASEURL || "mongodb://localhost/yelp_camp_v13"
-mongoose.connect(url);
+var url = process.env.DATABASEURL || "mongodb://127.0.0.1/yelp_camp_v13"
+if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32) {
+    throw new Error("Set SESSION_SECRET to a random value of at least 32 characters.");
+}
+app.disable("x-powered-by");
+
 
 app.use(bodyParser.urlencoded({extended: true}));
 app.set("view engine", "ejs");
@@ -28,7 +32,8 @@ app.use(flash());
 
 //PASSPORT CONFIGURATION
 app.use(require("express-session")({
-    secret: "Alliance!",
+    secret: process.env.SESSION_SECRET,
+    cookie: { httpOnly: true, sameSite: "lax", secure: "auto" },
     resave: false,
     saveUninitialized: false
 }));
@@ -49,6 +54,13 @@ app.use("/", indexRoutes);
 app.use("/campgrounds", campgroundRoutes);
 app.use("/campgrounds/:id/comments", commentRoutes);
 
-app.listen(process.env.PORT, process.env.IP, function(){
-    console.log("The YelpCamp server has started");
-});
+if (require.main === module) {
+    mongoose.connect(url).then(() => {
+        app.listen(process.env.PORT || 3000, process.env.IP);
+    }).catch(() => {
+        console.error("Could not connect to MongoDB. Check the database settings.");
+        process.exitCode = 1;
+    });
+}
+
+module.exports = app;
